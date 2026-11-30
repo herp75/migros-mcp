@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format is based on 
 - **`compare_list_with_order`** (read only): compares a shopping list with an order made from it and reports items missing from the order, quantity differences, items delivered short, and order lines not on the list (substitutes or gifts). Migros drops an item that becomes unavailable between checkout and payment without a warning; this was found only by comparing by hand.
 - **`get_checkout_link` warns about unavailable items**: list items whose availability isn't `AVAILABLE` are listed in `notAvailable`, with a warning that Migros will leave them out of the order.
 - **`add_items_to_basket`**: several products and quantities in one call and one request, with each product's availability (e.g. `UNAVAILABLE`, `INSUFFICIENT_STOCK`).
+- **Implausible unit prices are recomputed**: Migros reports CHF 185.71/100ml for a 1.75 l drink at CHF 3.25 (the pack read as 1.75 ml). When price and pack give a unit price more than 2× off, `unitPrice` is recomputed and `unitPriceNote` says so.
 
 ### Changed
 
