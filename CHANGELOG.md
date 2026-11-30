@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Changed
 
+- `get_product_details`: `online.availability` is now `online.salesChannel` (`ONLINE_ONLY`, `ONLINE_AND_INSTORE`, `INSTORE_ONLY`). In the basket tools `availability` is the stock status (`AVAILABLE`, `INSUFFICIENT_STOCK`, …); one name meant two things.
 - `compare_list_with_order` no longer guesses the list: with several lists it asks for `shoppingListId`. When list and order share no products, it warns that this is probably not the list the order was made from. Missing items come with their names.
 
 ## [0.7.0] - 2026-11-30
