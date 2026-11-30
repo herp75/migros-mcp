@@ -406,6 +406,14 @@ register(
 
 // ---------------------------------------------------------------------------
 
+// In a container the server is PID 1, and Linux gives PID 1 no default action
+// for SIGTERM or SIGINT: without a handler, `docker stop` waits 10 s and then
+// kills it. Nothing needs finishing first: saving the session is synchronous
+// and atomic (write a temp file, then rename).
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => process.exit(0));
+}
+
 async function main() {
   enableUpdateCheck();
   const transport = new StdioServerTransport();
