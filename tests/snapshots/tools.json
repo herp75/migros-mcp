@@ -63,6 +63,12 @@
     "idempotentHint": true,
     "openWorldHint": true
   },
+  "add_items_to_basket": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+  },
   "update_basket_quantity": {
     "readOnlyHint": false,
     "destructiveHint": true,

@@ -7,6 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addItemsToBasket,
   addToBasket,
   getBasket,
   getCheckoutLink,
@@ -112,5 +113,68 @@ describe("get_checkout_link", () => {
   it("says so when the basket is empty", async () => {
     const out = JSON.parse(await getCheckoutLink({ shoppingListId: 11 }, fake({ categories: [] }).request));
     assert.equal(out.ok, false);
+  });
+});
+
+describe("basket changes answer compactly", () => {
+  const LIST = {
+    shoppingListId: 11,
+    name: "Einkauf",
+    totals: { instoreTotal: 9.5, onlineTotal: { estimatedTotal: 10.2, minimumOrderValueReached: false } },
+    categories: [
+      {
+        id: 1,
+        items: [
+          { id: "100100", type: "PRODUCT", quantity: 2, ecomProductAvailability: "AVAILABLE" },
+          { id: "100200", type: "PRODUCT", quantity: 1, ecomProductAvailability: "INSUFFICIENT_STOCK" },
+          { id: "100300", type: "PRODUCT", quantity: 4 },
+        ],
+      },
+    ],
+  };
+
+  it("returns the changed item, the count and the totals, not the whole list", async () => {
+    const out = JSON.parse(await addToBasket({ productId: "100100", quantity: 2 }, fake(LIST).request));
+    assert.deepEqual(out.changed, [{ productId: "100100", quantity: 2, availability: "AVAILABLE" }]);
+    assert.equal(out.itemCount, 3);
+    assert.equal(out.totals.online, 10.2);
+    assert.equal("items" in out, false);
+  });
+
+  it("returns the whole list with verbose", async () => {
+    const out = JSON.parse(await addToBasket({ productId: "100100", verbose: true }, fake(LIST).request));
+    assert.equal(out.items.length, 3);
+  });
+
+  it("reports a removed item with quantity 0", async () => {
+    const out = JSON.parse(await removeFromBasket({ productId: "100999", shoppingListId: 11 }, fake(LIST).request));
+    assert.deepEqual(out.changed, [{ productId: "100999", quantity: 0, inList: false }]);
+  });
+
+  it("adds several products in one request and names the unavailable ones", async () => {
+    const f = fake(LIST);
+    const out = JSON.parse(
+      await addItemsToBasket(
+        { items: [{ productId: "100100", quantity: 2 }, { productId: "100200" }], shoppingListId: 11 },
+        f.request
+      )
+    );
+    assert.equal(f.calls.length, 1);
+    assert.deepEqual(f.calls[0].body, {
+      shoppingListId: 11,
+      items: [
+        { id: "100100", quantity: 2, type: "PRODUCT" },
+        { id: "100200", quantity: 1, type: "PRODUCT" },
+      ],
+    });
+    assert.deepEqual(out.changed[1], { productId: "100200", quantity: 1, availability: "INSUFFICIENT_STOCK" });
+    assert.match(out.hint, /1 changed item\(s\) can't be delivered/);
+  });
+
+  it("refuses a product given twice", async () => {
+    await assert.rejects(
+      addItemsToBasket({ items: [{ productId: "1" }, { productId: "1", quantity: 2 }] }, fake(LIST).request),
+      /appears twice/
+    );
   });
 });

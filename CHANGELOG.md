@@ -9,12 +9,14 @@ All notable changes to this project are documented here. The format is based on 
 - **Frozen and chilled products are marked**: `storage: "frozen"` or `"chilled"` in `get_product_details`, from the online shop's delivery picto. A frozen 500 g broccoli was proposed as fresh broccoli before.
 - **`compare_list_with_order`** (read only): compares a shopping list with an order made from it and reports items missing from the order, quantity differences, items delivered short, and order lines not on the list (substitutes or gifts). Migros drops an item that becomes unavailable between checkout and payment without a warning; this was found only by comparing by hand.
 - **`get_checkout_link` warns about unavailable items**: list items whose availability isn't `AVAILABLE` are listed in `notAvailable`, with a warning that Migros will leave them out of the order.
+- **`add_items_to_basket`**: several products and quantities in one call and one request, with each product's availability (e.g. `UNAVAILABLE`, `INSUFFICIENT_STOCK`).
 
 ### Changed
 
 - **`get_product_details` shows the store and the online offer apart.** Stores and Migros Online often sell the same product id in a different pack at a different price (Hackfleisch: 100 g for CHF 1.80 in stores, 270–330 g for CHF 5.40 online; Triturati: 400 g vs 4 × 400 g). Price, unit price and pack were the store's only, which led to wrong amounts in a delivery order. They now sit in `store: {…}` and `online: {…}`, never at the top level, with `packDiffers` when the packs differ. `online` says whether the product can be ordered (`orderable`, with a reason for in-store-only or currently unavailable products), and gives the weight range of products sold by weight and the maximum quantity. A new `channel` parameter (`store`, `online`, `both`; default `both`) picks what to show. Breaking for clients that read the top-level `price`, `quantity` or `isAvailable`.
 - **`search_products` has the same `channel`.** `online` uses the online shop's search, which only returns products that can be delivered; `store` only the store catalogue; `both` (default) both, as before.
 - `get_recipe_products` says that its prices and packs are the store's.
+- **Basket changes answer compactly.** `add_to_basket`, `update_basket_quantity` and `remove_from_basket` returned the whole list on every call; building a 40-item list took about 60 calls with ever larger answers. They now return the changed item with its quantity and availability, the item count and the totals, and say when a changed item can't be delivered. `verbose: true` returns the whole list as before.
 
 ### Fixed
 

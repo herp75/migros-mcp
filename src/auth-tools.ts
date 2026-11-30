@@ -11,6 +11,7 @@ export {
   addToBasket,
   updateBasketQuantity,
   removeFromBasket,
+  addItemsToBasket,
   getCheckoutLink,
 } from "./auth-tools/cart.js";
 export { getOrders, getOrderDetails } from "./auth-tools/orders.js";

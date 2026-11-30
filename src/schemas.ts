@@ -131,17 +131,53 @@ export const AddToBasketSchema = z.object({
     .optional()
     .describe("Target quantity. Defaults to 1. REPLACES existing quantity, not increment."),
   shoppingListId: listId().optional().describe("Optional list ID from get_shopping_lists; omit to use the first list."),
+  verbose: z
+    .boolean()
+    .optional()
+    .describe("true returns the whole list. Default: only the changed item(s), the item count and the totals."),
+});
+
+export const AddItemsToBasketSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: id("productId").describe("Product UID from search_products."),
+        quantity: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_QUANTITY)
+          .optional()
+          .describe("Target quantity. Defaults to 1. REPLACES an existing quantity."),
+      })
+    )
+    .min(1)
+    .max(MAX_IDS)
+    .describe("Products and quantities, each product once."),
+  shoppingListId: listId().optional().describe("Optional list ID from get_shopping_lists; omit to use the first list."),
+  verbose: z
+    .boolean()
+    .optional()
+    .describe("true returns the whole list. Default: only the changed item(s), the item count and the totals."),
 });
 
 export const UpdateBasketQuantitySchema = z.object({
   productId: id("productId").describe("Product UID."),
   quantity: z.number().int().min(0).max(MAX_QUANTITY).describe("Exact target quantity. 0 removes the item."),
   shoppingListId: listId().optional(),
+  verbose: z
+    .boolean()
+    .optional()
+    .describe("true returns the whole list. Default: only the changed item(s), the item count and the totals."),
 });
 
 export const RemoveFromBasketSchema = z.object({
   productId: id("productId").describe("Product UID to remove from the basket."),
   shoppingListId: listId().optional(),
+  verbose: z
+    .boolean()
+    .optional()
+    .describe("true returns the whole list. Default: only the changed item(s), the item count and the totals."),
 });
 
 // ---------------------------------------------------------------------------

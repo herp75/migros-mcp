@@ -71,6 +71,10 @@
     { "name": "get_shopping_lists", "description": "(Auth) The user's shopping lists, by name" },
     { "name": "get_basket", "description": "(Auth) Items currently in the user's basket" },
     { "name": "add_to_basket", "description": "(Auth) Add a product to the basket" },
+    {
+      "name": "add_items_to_basket",
+      "description": "(Auth) Add several products to the basket in one call"
+    },
     { "name": "update_basket_quantity", "description": "(Auth) Set an item's exact quantity (0 to remove)" },
     { "name": "remove_from_basket", "description": "(Auth) Remove an item from the basket" },
     { "name": "get_orders", "description": "(Auth) List the user's online orders, paginated" },
