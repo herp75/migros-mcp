@@ -14,9 +14,10 @@ import {
 import { uidsNeedingOnlinePrice } from "./online.js";
 import { productIdsFromRecipe, recipeLanguage } from "./recipes.js";
 import { plainText } from "./security.js";
+import type { Channel } from "./schemas.js";
 
-export async function searchProducts(query: string, language: string): Promise<string> {
-  const result = await apiSearchProducts(query, language);
+export async function searchProducts(query: string, language: string, channel: Channel = "both"): Promise<string> {
+  const result = await apiSearchProducts(query, language, channel);
 
   if (result.productIds.length === 0) {
     return JSON.stringify({
@@ -26,15 +27,16 @@ export async function searchProducts(query: string, language: string): Promise<s
     });
   }
 
-  const hint =
-    "Use get_product_details with these product IDs to get full product info including nutrition, price, and ingredients.";
+  let hint =
+    "Use get_product_details with these product IDs for nutrition, ingredients, and the price and pack in stores and online.";
+  if (channel === "online") {
+    hint += " All of these can be ordered for home delivery (Migros Online); stores may not sell all of them.";
+  } else if (channel === "store") {
+    hint += " These come from the store catalogue; some may not be sold online.";
+  }
   if (!result.onlineOnlyProductIds?.length) {
     return JSON.stringify(
-      {
-        numberOfProducts: result.numberOfProducts,
-        productIds: result.productIds,
-        hint,
-      },
+      { channel, numberOfProducts: result.numberOfProducts, productIds: result.productIds, hint },
       null,
       2
     );
@@ -42,6 +44,7 @@ export async function searchProducts(query: string, language: string): Promise<s
 
   return JSON.stringify(
     {
+      channel,
       numberOfProducts: result.numberOfProducts,
       productIds: result.productIds,
       onlineOnlyProductIds: result.onlineOnlyProductIds,
@@ -104,27 +107,6 @@ function formatProduct(product: Record<string, unknown>): Record<string, unknown
     description: p.description,
   };
 
-  // Price info (under offer.price)
-  const offer = p.offer as Record<string, unknown> | undefined;
-  const offerPrice = offer?.price as Record<string, unknown> | undefined;
-  // Some products come without a price (e.g. out of season): leave it out
-  // rather than showing "CHF undefined".
-  if (offerPrice && offerPrice.advertisedDisplayValue != null) {
-    formatted.price = `CHF ${offerPrice.advertisedDisplayValue}`;
-    const unitPrice = offerPrice.unitPrice as Record<string, unknown> | undefined;
-    if (unitPrice && unitPrice.value != null) {
-      formatted.unitPrice = `CHF ${unitPrice.value}/${unitPrice.unit}`;
-    }
-  }
-  // Promotional price
-  const promoPrice = offer?.promotionPrice as Record<string, unknown> | undefined;
-  if (promoPrice?.advertisedDisplayValue) {
-    formatted.promoPrice = `CHF ${promoPrice.advertisedDisplayValue}`;
-  }
-  if (offer?.quantity) {
-    formatted.quantity = offer.quantity;
-  }
-
   // Ratings
   const rating = mainInfo?.rating as Record<string, unknown> | undefined;
   const ratings = (rating ?? p.ratings) as Record<string, unknown> | undefined;
@@ -165,34 +147,106 @@ function formatProduct(product: Record<string, unknown>): Record<string, unknown
     formatted.gtins = p.gtins;
   }
 
-  // Availability
-  const availability = p.productAvailability as Record<string, unknown> | undefined;
-  if (availability) {
-    formatted.isAvailable = availability.isAvailable;
-  }
-
   return formatted;
 }
 
-/**
- * What an online shop product card adds for an online-only product: its
- * online price, the Partner badge, availability and the website link.
- */
-function onlineOffer(card: Record<string, unknown>): Record<string, unknown> {
-  const fromCard = formatProduct(card);
+/** Price, unit price, promotion price and pack from a product's `offer` (store details or an online card). */
+function offerFields(product: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const key of ["price", "unitPrice", "promoPrice", "quantity"]) {
-    if (fromCard[key] !== undefined) out[key] = fromCard[key];
+  const offer = product.offer as Record<string, unknown> | undefined;
+  const offerPrice = offer?.price as Record<string, unknown> | undefined;
+  // Some products come without a price (e.g. out of season): leave it out
+  // rather than showing "CHF undefined".
+  if (offerPrice && offerPrice.advertisedDisplayValue != null) {
+    out.price = `CHF ${offerPrice.advertisedDisplayValue}`;
+    const unitPrice = offerPrice.unitPrice as Record<string, unknown> | undefined;
+    if (unitPrice && unitPrice.value != null) {
+      out.unitPrice = `CHF ${unitPrice.value}/${unitPrice.unit}`;
+    }
   }
+  const promoPrice = offer?.promotionPrice as Record<string, unknown> | undefined;
+  if (promoPrice?.advertisedDisplayValue) {
+    out.promoPrice = `CHF ${promoPrice.advertisedDisplayValue}`;
+  }
+  if (offer?.quantity) {
+    out.quantity = offer.quantity;
+  }
+  return out;
+}
 
+/** The store offer: price and pack in Migros stores, from the in-store details. */
+function storeOffer(product: Record<string, unknown>): Record<string, unknown> {
+  const out = offerFields(product);
+  const availability = product.productAvailability as Record<string, unknown> | undefined;
+  if (availability && typeof availability === "object" && "isAvailable" in availability) {
+    out.isAvailable = availability.isAvailable;
+  }
+  if (out.price === undefined) {
+    out.note = "No store price: Migros stores don't sell this product, or not at the moment.";
+  }
+  return out;
+}
+
+type Hint = { type?: unknown };
+
+function hintsOf(card: Record<string, unknown>): string[] {
   const offer = card.offer as Record<string, unknown> | undefined;
+  const hints = (offer?.hints as Hint[] | null | undefined) ?? [];
+  return hints.map((h) => String(h?.type ?? "")).filter(Boolean);
+}
+
+/**
+ * How the online shop delivers a product: "frozen" (in a freezer box) or
+ * "chilled" (in a cool bag), from the card's FROZEN hint and its freshness
+ * picto. Products delivered at room temperature have neither.
+ */
+export function storageOf(card: Record<string, unknown>): "frozen" | "chilled" | undefined {
+  if (hintsOf(card).includes("FROZEN")) return "frozen";
+  const offer = card.offer as Record<string, unknown> | undefined;
+  const pictos = (offer?.pictos as Array<Record<string, unknown>> | undefined) ?? [];
+  for (const p of pictos) {
+    if (p?.type !== "FRESHNESS") continue;
+    const path = String(p.imagePath ?? "");
+    if (/\/FROZEN\b/.test(path)) return "frozen";
+    if (/\/FRESH\b/.test(path)) return "chilled";
+  }
+  return undefined;
+}
+
+/**
+ * The online offer: what Migros Online (home delivery) sells under this
+ * product id, which can be a different pack and price than in stores, and
+ * whether it can be ordered at all.
+ */
+export function onlineOffer(card: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const offer = card.offer as Record<string, unknown> | undefined;
+  const fields = offerFields(card);
+  const hints = hintsOf(card);
+  const availability = card.productAvailability;
+
+  if (availability === "INSTORE_ONLY" || hints.includes("OFFLINE_PRODUCT")) {
+    out.orderable = false;
+    out.reason = "Sold in stores only, not by Migros Online.";
+  } else if (fields.price === undefined || hints.includes("UNKNOWN_AVAILABILITY")) {
+    out.orderable = false;
+    out.reason = "Migros Online has no offer for it at the moment (unavailable for delivery).";
+  } else {
+    out.orderable = true;
+  }
+  if (typeof availability === "string") out.availability = availability;
+  Object.assign(out, fields);
+
+  if (offer?.isVariableWeight === true) {
+    out.variableWeight = true;
+    out.weightNote =
+      "Sold by weight: the pack weighs within the range shown and is charged by its exact weight. The basket quantity counts packs.";
+  }
+  if (typeof offer?.maxOrderableQuantity === "number") out.maxOrderableQuantity = offer.maxOrderableQuantity;
+
   const badges = (offer?.badges as Array<Record<string, unknown>> | undefined) ?? [];
   if (badges.some((b) => b?.type === "PARTNER")) {
     out.partner = true;
-  }
-
-  if (typeof card.productAvailability === "string") {
-    out.availability = card.productAvailability;
   }
 
   const moId = card.migrosOnlineId;
@@ -205,53 +259,70 @@ function onlineOffer(card: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+/** "400g" and "400 g" are the same pack; "400g" and "4 × 400 g" are not. */
+function samePack(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown) => String(v).replace(/\s+/g, "").toLowerCase();
+  return norm(a) === norm(b);
+}
+
 /**
- * Add the online shop's price and badges to a product the in-store details
- * returned without a price. In-store availability doesn't apply to it.
+ * One product as get_product_details shows it: product information at the
+ * top, then the store and/or online offer, each in its own object, so a
+ * price or pack is never mistaken for the other channel's.
  */
-export function withOnlineOffer(
-  formatted: Record<string, unknown>,
-  card: Record<string, unknown>
+export function describeProduct(
+  details: Record<string, unknown> | undefined,
+  card: Record<string, unknown> | undefined,
+  channel: Channel
 ): Record<string, unknown> {
-  const out = { ...formatted, ...onlineOffer(card) };
-  if (out.availability !== undefined) delete out.isAvailable;
+  const out = formatProduct(details ?? card ?? {});
+  if (!out.categories && card) {
+    const breadcrumb = card.breadcrumb as Array<Record<string, unknown>> | undefined;
+    if (breadcrumb?.length) out.categories = breadcrumb.map((c) => c.name).filter(Boolean);
+  }
+  const storage = card ? storageOf(card) : undefined;
+  if (storage) out.storage = storage;
+
+  if (channel !== "online") {
+    out.store = details ? storeOffer(details) : { note: "Not in the store catalogue: Migros stores don't sell it." };
+  }
+  if (channel !== "store") {
+    out.online = card ? onlineOffer(card) : { orderable: false, reason: "Not found in the Migros Online shop." };
+  }
+  const store = out.store as Record<string, unknown> | undefined;
+  const online = out.online as Record<string, unknown> | undefined;
+  if (store?.quantity && online?.quantity && !samePack(store.quantity, online.quantity)) {
+    out.packDiffers = `Stores sell ${store.quantity}, Migros Online sells ${online.quantity}. Use the online pack and price for a delivery order.`;
+  }
+  if (!details) {
+    out.source = "Migros Online shop only (no nutrition or ingredients for this product)";
+  }
   return out;
 }
 
-/**
- * Shape a product card from the online shop like formatProduct does, for a
- * product the in-store details don't know at all. Cards carry no nutrition
- * or ingredients.
- */
-export function formatOnlineCard(card: Record<string, unknown>): Record<string, unknown> {
-  const formatted = withOnlineOffer(formatProduct(card), card);
-
-  const breadcrumb = card.breadcrumb as Array<Record<string, unknown>> | undefined;
-  if (!formatted.categories && breadcrumb?.length) {
-    formatted.categories = breadcrumb.map((c) => c.name).filter(Boolean);
-  }
-
-  formatted.source = "Migros Online shop (no nutrition or ingredients for this product)";
-  return formatted;
-}
-
-export async function getProductDetails(productIds: string[]): Promise<string> {
+export async function getProductDetails(productIds: string[], channel: Channel = "both"): Promise<string> {
   const products = ((await apiGetProductDetails(productIds)) ?? []) as Record<string, unknown>[];
 
-  // Online-only products (e.g. "Partner") have no in-store price, or aren't
-  // in the in-store details at all. Ask the online shop's product cards for
-  // those. Products with an in-store price make no extra call.
-  const needOnline = isMigrosIdList(productIds) ? [] : uidsNeedingOnlinePrice(productIds, products);
+  // Online cards are asked for by uid, so migrosIds (12+ digits) go through
+  // the uids the store details returned. With channel "store", only products
+  // without a store price need them (online-only products such as "Partner").
+  const uids = isMigrosIdList(productIds)
+    ? products.map((p) => String(p.uid ?? "")).filter((u) => /^\d+$/.test(u))
+    : [...new Set([...productIds, ...products.map((p) => String(p.uid ?? ""))])].filter((u) => /^\d+$/.test(u));
+  const needOnline = channel === "store" ? uidsNeedingOnlinePrice(productIds, products) : uids;
   const cards = (await apiGetOnlineProductCards(needOnline)) as Record<string, unknown>[];
   const cardByUid = new Map(cards.map((c) => [String(c.uid), c]));
 
   const formatted = products.map((p) => {
     const card = cardByUid.get(String(p.uid));
-    if (!card) return formatProduct(p);
     cardByUid.delete(String(p.uid));
-    return withOnlineOffer(formatProduct(p), card);
+    // An online-only product in "store" mode still shows its online offer: it's the only one it has.
+    const show: Channel = channel === "store" && card ? "both" : channel;
+    return describeProduct(p, card, show);
   });
-  formatted.push(...[...cardByUid.values()].map(formatOnlineCard));
+  for (const card of cardByUid.values()) {
+    formatted.push(describeProduct(undefined, card, channel === "store" ? "both" : channel));
+  }
 
   if (formatted.length === 0) {
     return JSON.stringify({
@@ -368,7 +439,7 @@ async function recipeProductDetails(ids: string[]): Promise<Record<string, unkno
 export function recipeProduct(id: string, details: Record<string, unknown>[]): Record<string, unknown> {
   const match = details.find((d) => String(d.migrosId) === id || String(d.uid) === id);
   if (!match) return isMigrosIdList([id]) ? { migrosId: id } : { uid: id };
-  const f = formatProduct(match);
+  const f = { ...formatProduct(match), ...offerFields(match) };
   const out: Record<string, unknown> = {
     uid: f.uid !== undefined ? String(f.uid) : undefined,
     migrosId: f.migrosId !== undefined ? String(f.migrosId) : undefined,
@@ -410,7 +481,7 @@ export async function getRecipeProducts(args: {
       productIds,
       hint:
         all.length > 0
-          ? "productIds are uids for add_to_basket. These are the products Migusto suggests for the recipe; for other ingredients use search_products."
+          ? "productIds are uids for add_to_basket. These are the products Migusto suggests for the recipe; for other ingredients use search_products. price and quantity are the store offer: Migros Online may sell a different pack at a different price, so for a delivery order check get_product_details (online)."
           : "Migusto suggests no products for this recipe. Use get_recipe_details for the ingredient list and search_products for each ingredient.",
     },
     null,

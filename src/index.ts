@@ -92,20 +92,20 @@ register(
   server,
   "search_products",
   "Search products",
-  "Search Migros products by name or keyword, including products sold only in the Migros Online shop (such as 'Partner' products). Returns product IDs that can be used with get_product_details and add_to_basket.",
+  'Search Migros products by name or keyword. channel "online" finds only products Migros Online can deliver (use it to build a delivery order), "store" only the store catalogue (use it with get_stock), "both" (default) both, including online-only \'Partner\' products. Returns product IDs for get_product_details and add_to_basket.',
   SearchProductsSchema.shape,
   READ_ONLY,
-  ({ query, language }) => searchProducts(query, language ?? "de")
+  ({ query, language, channel }) => searchProducts(query, language ?? "de", channel ?? "both")
 );
 
 register(
   server,
   "get_product_details",
   "Product details",
-  "Get full product details including nutrition facts, ingredients, allergens, price, and ratings. Use search_products first to get product IDs.",
+  "Get product details: nutrition facts, ingredients, allergens, ratings, how it is delivered (storage: frozen or chilled), and the offer per channel. Stores and Migros Online often sell the same product id in a different pack and at a different price (e.g. 100 g in stores, 270-330 g online), so prices and packs are in `store` and `online`, never at the top level. For a delivery order use `online`: its pack, price, and `orderable` (false for in-store-only or currently unavailable products). `packDiffers` flags a different pack. Online data is for the default delivery region. Use search_products first to get product IDs.",
   GetProductDetailsSchema.shape,
   READ_ONLY,
-  ({ productIds }) => getProductDetails(productIds)
+  ({ productIds, channel }) => getProductDetails(productIds, channel ?? "both")
 );
 
 register(
