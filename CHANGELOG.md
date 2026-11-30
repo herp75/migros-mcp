@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+
+- **Frozen and chilled products are marked**: `storage: "frozen"` or `"chilled"` in `get_product_details`, from the online shop's delivery picto. A frozen 500 g broccoli was proposed as fresh broccoli before.
+
+### Changed
+
+- **`get_product_details` shows the store and the online offer apart.** Stores and Migros Online often sell the same product id in a different pack at a different price (Hackfleisch: 100 g for CHF 1.80 in stores, 270–330 g for CHF 5.40 online; Triturati: 400 g vs 4 × 400 g). Price, unit price and pack were the store's only, which led to wrong amounts in a delivery order. They now sit in `store: {…}` and `online: {…}`, never at the top level, with `packDiffers` when the packs differ. `online` says whether the product can be ordered (`orderable`, with a reason for in-store-only or currently unavailable products), and gives the weight range of products sold by weight and the maximum quantity. A new `channel` parameter (`store`, `online`, `both`; default `both`) picks what to show. Breaking for clients that read the top-level `price`, `quantity` or `isAvailable`.
+- **`search_products` has the same `channel`.** `online` uses the online shop's search, which only returns products that can be delivered; `store` only the store catalogue; `both` (default) both, as before.
+- `get_recipe_products` says that its prices and packs are the store's.
+
 ### Fixed
 
 - `docker stop` and `podman stop` waited 10 s and then killed the container: in a container the server is PID 1, which Linux gives no default action for SIGTERM. The server now exits at once on SIGTERM and SIGINT (exit code 0).

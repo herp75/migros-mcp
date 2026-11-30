@@ -1,6 +1,7 @@
 import { MigrosAPI } from "migros-api-wrapper";
 import { getOnlineCards, mergeSearchResults, searchOnline, type SearchResult } from "./online.js";
 import { fetchCategories } from "./categories.js";
+import type { Channel } from "./schemas.js";
 import {
   checkRecipeId,
   fetchMigustoRecipe,
@@ -66,8 +67,27 @@ async function withToken<T>(fn: (token: string) => Promise<T>): Promise<T> {
  * in-store results (issue #8). If the online search fails, the in-store
  * result is returned unchanged.
  */
-export async function searchProducts(query: string, language: string): Promise<SearchResult> {
+export async function searchProducts(
+  query: string,
+  language: string,
+  channel: Channel = "both"
+): Promise<SearchResult> {
   return withToken(async (token) => {
+    // The online search only returns products that can be delivered (checked
+    // live on 30.11.2026: in-store-only products such as fresh herbs are missing).
+    if (channel === "online") {
+      const ids = await searchOnline(query, language, token);
+      return { productIds: ids, numberOfProducts: ids.length };
+    }
+    if (channel === "store") {
+      const result = await migros.products.productSearch.searchProduct(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the wrapper types language as a narrow union
+        { query, language: language as any },
+        {},
+        token
+      );
+      return { productIds: result.productIds ?? [], numberOfProducts: result.numberOfProducts ?? 0 };
+    }
     const [result, onlineIds] = await Promise.all([
       migros.products.productSearch.searchProduct(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the wrapper types language as a narrow union
