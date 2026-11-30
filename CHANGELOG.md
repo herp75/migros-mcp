@@ -4,10 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-30
+
+`get_orders`' status filter is now confirmed on a real order. `compare_list_with_order` is fixed by what that check found; the fix is unit-tested with order lines shaped like the real ones, but hasn't been run against a real order again yet.
+
 ### Fixed
 
 - **`compare_list_with_order` matched on the wrong id**: shopping lists use the product uid, which order lines carry as `uniqueId`; `productId` there is the Migros Online id. Every list item showed as missing and every order line as not on the list. It now matches by `uniqueId` and reports uids, with the online id as `onlineProductId`.
-- `compare_list_with_order` added up nothing: a product on two order lines (2 × 1) showed twice and as a quantity difference against a list quantity of 2. Lines of the same product are now added up first.
+- `compare_list_with_order` didn't add up order lines of the same product: a product on two order lines (2 × 1) showed twice and as a quantity difference against a list quantity of 2. Lines of the same product are now added up first.
 - `compare_list_with_order` reported every line as delivered short before the order was packed. Delivered quantities now count only once the order is picked, fulfilled or delivered; before that the answer says they aren't known yet.
 
 ### Changed
