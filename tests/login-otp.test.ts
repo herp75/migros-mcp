@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { findError, otpCodeFor, totpFromSecret, FreshCodeRequiredError } from "../src/auth/login.js";
+import { failureReason, findError, otpCodeFor, totpFromSecret, FreshCodeRequiredError } from "../src/auth/login.js";
 
 // RFC 6238 appendix B: the ASCII secret "12345678901234567890", base32-encoded.
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -69,5 +69,28 @@ describe("findError", () => {
 
   it("returns null when the page shows no error", () => {
     assert.equal(findError("<html></html>"), null);
+  });
+
+  it("finds a message that starts with a nested element (an icon or a span)", () => {
+    const html =
+      '<div class="info-message-error" role="alert"><div class="icon"><svg><path d="M0"/></svg></div>' +
+      '<div><span class="title">Code ungültig.</span> Bitte versuche es erneut.</div></div><form></form>';
+    assert.equal(findError(html), "Code ungültig. Bitte versuche es erneut.");
+  });
+
+  it("returns null, not an empty reason, for an error box without text", () => {
+    assert.equal(findError('<div class="info-message-error"><div><svg></svg></div></div>'), null);
+  });
+});
+
+describe("failureReason", () => {
+  it("always names the HTTP status, with the page's error when there is one", () => {
+    const page = '<div class="info-message-error"><div>Falscher Code</div></div>';
+    assert.equal(failureReason({ data: page, status: 200 }), "Falscher Code (status 200)");
+    assert.equal(
+      failureReason({ data: '<div class="info-message-error"><div><i></i></div></div>', status: 200 }),
+      "status 200"
+    );
+    assert.equal(failureReason({ data: { error: "json" }, status: 400 }), "status 400");
   });
 });
