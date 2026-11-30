@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format is based on 
 - `docker stop` and `podman stop` waited 10 s and then killed the container: in a container the server is PID 1, which Linux gives no default action for SIGTERM. The server now exits at once on SIGTERM and SIGINT (exit code 0).
 - **`get_orders` ignored its status filter**: Migros ignores the `status` query parameter, so a PENDING query also returned delivered and rejected orders. The server now filters by each order's `deliveryState`, the way the website does: PENDING is placed, being packed or on the way; CANCELLED includes rejected orders. Orders left out on a page are counted in `filteredOut`.
 - **A refused login step could give an empty reason**, for example `Migros did not accept the code ().` when a 2FA code was rejected: the error text was read only up to the first tag, and Migros's message can start with a nested element. The whole error box is read now, an empty text counts as none, and the HTTP status is always named.
+- **`get_checkout_link` was always in English** (`/en`). It now uses the language of the Migros profile, or a `language` passed in (de, fr, it, en). migros.ch has no link that selects a shopping list, so the answer now names the list the user should open on migros.ch to check out.
 
 ## [0.6.2] - 2026-11-30
 

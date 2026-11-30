@@ -119,6 +119,9 @@ export const GetCheckoutLinkSchema = z.object({
   shoppingListId: listId()
     .optional()
     .describe("Optional shopping list ID from get_shopping_lists. Omit to use the first list."),
+  language: language()
+    .optional()
+    .describe("Language of the migros.ch link (de, fr, it, en). Default: the language of the user's Migros profile."),
 });
 
 export const AddToBasketSchema = z.object({
