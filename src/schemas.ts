@@ -209,7 +209,9 @@ export const CompareListWithOrderSchema = z.object({
     .describe("Order id (numeric). Get from get_orders."),
   shoppingListId: listId()
     .optional()
-    .describe("The shopping list the order was made from. Default: the first list (see get_shopping_lists)."),
+    .describe(
+      "The shopping list the order was made from (get_shopping_lists). Needed when the account has more than one list."
+    ),
 });
 
 // ---------------------------------------------------------------------------
