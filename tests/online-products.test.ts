@@ -16,7 +16,7 @@ import {
   searchOnline,
   type Post,
 } from "../src/online.js";
-import { formatOnlineCard, withOnlineOffer } from "../src/tools.js";
+import { describeProduct, onlineOffer, storageOf } from "../src/tools.js";
 
 /** A fake transport that records each call and answers with `reply`. */
 function fakePost(reply: { status: number; data: unknown }) {
@@ -202,50 +202,114 @@ describe("product details fallback", () => {
   });
 });
 
-describe("formatOnlineCard", () => {
-  it("shows a partner product with price, availability and its website link", () => {
-    const out = formatOnlineCard(partnerCard);
-    assert.equal(out.uid, 100040201);
-    assert.equal(out.name, "Penne Rigate");
-    assert.equal(out.brand, "Barilla");
-    assert.equal(out.price, "CHF 3.50");
-    assert.equal(out.unitPrice, "CHF 0.88/100g");
-    assert.equal(out.quantity, "400 g");
-    assert.equal(out.partner, true);
-    assert.equal(out.availability, "ONLINE_ONLY");
-    assert.equal("isAvailable" in out, false);
-    assert.deepEqual(out.categories, ["Pasta, Würzmittel & Konserven", "Teigwaren"]);
-    assert.equal(out.migrosOnlineId, "222716");
-    assert.equal(out.url, "https://www.migros.ch/de/product/mo/222716");
-    assert.match(String(out.source), /Migros Online/);
+// Shaped like the website's cards and store details on 30.11.2026 (uids from a
+// real delivery order where the store data alone led to wrong amounts).
+const card = (uid: number, offer: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+  uid,
+  name: "x",
+  migrosOnlineId: "4781753",
+  productAvailability: "ONLINE_AND_INSTORE",
+  offer: { channel: { offerType: "ONLINE", warehouseId: 2 }, type: "STANDARD", ...offer },
+  ...extra,
+});
+const hackfleischCard = card(100008488, {
+  isVariableWeight: true,
+  maxOrderableQuantity: 96,
+  price: { advertisedDisplayValue: "5.40", unitPrice: { unit: "100g", value: 1.8 } },
+  quantity: "270–330 g",
+  pictos: [
+    { type: "FRESHNESS", imagePath: "https://media.www.migros.ch/product-display/media/,/pictures/pictos/FRESH?v=1" },
+    { type: "VARIABLE_WEIGHT", imagePath: "https://media.www.migros.ch/x/pictos/VARIABLE_WEIGHT?v=1" },
+  ],
+});
+const hackfleischStore = {
+  uid: 100008488,
+  name: "Hackfleisch",
+  offer: { price: { advertisedDisplayValue: "1.80", unitPrice: { unit: "100g", value: 1.8 } }, quantity: "100 g" },
+  productAvailability: { isAvailable: true },
+};
+const thymianCard = card(100052914, { hints: [{ type: "OFFLINE_PRODUCT" }] }, { productAvailability: "INSTORE_ONLY" });
+const broccoliUnavailableCard = card(100170127, { hints: [{ type: "UNKNOWN_AVAILABILITY" }] });
+const broccoliFrozenCard = card(100137425, {
+  hints: [{ type: "FROZEN" }],
+  price: { advertisedDisplayValue: "3.95" },
+  quantity: "500 g",
+  pictos: [{ type: "FRESHNESS", imagePath: "https://media.www.migros.ch/x/pictos/FROZEN?v=1" }],
+});
+
+describe("onlineOffer", () => {
+  it("shows the online pack, price, weight range and link of an orderable product", () => {
+    const out = onlineOffer(hackfleischCard);
+    assert.equal(out.orderable, true);
+    assert.equal(out.price, "CHF 5.40");
+    assert.equal(out.unitPrice, "CHF 1.8/100g");
+    assert.equal(out.quantity, "270–330 g");
+    assert.equal(out.variableWeight, true);
+    assert.match(String(out.weightNote), /exact weight/);
+    assert.equal(out.maxOrderableQuantity, 96);
+    assert.equal(out.url, "https://www.migros.ch/de/product/mo/4781753");
   });
 
-  it("doesn't mark products without a Partner badge as partner", () => {
-    const card = { ...partnerCard, offer: { ...partnerCard.offer, badges: [{ type: "PROMOTION" }] } };
-    assert.equal("partner" in formatOnlineCard(card), false);
+  it("says why an in-store-only or unavailable product can't be ordered", () => {
+    const thymian = onlineOffer(thymianCard);
+    assert.equal(thymian.orderable, false);
+    assert.match(String(thymian.reason), /stores only/);
+    assert.equal(thymian.availability, "INSTORE_ONLY");
+    const broccoli = onlineOffer(broccoliUnavailableCard);
+    assert.equal(broccoli.orderable, false);
+    assert.match(String(broccoli.reason), /no offer/);
+  });
+
+  it("marks a partner product", () => {
+    const out = onlineOffer(partnerCard);
+    assert.equal(out.partner, true);
+    assert.equal(out.availability, "ONLINE_ONLY");
+    assert.equal(out.orderable, true);
+    const other = { ...partnerCard, offer: { ...partnerCard.offer, badges: [{ type: "PROMOTION" }] } };
+    assert.equal("partner" in onlineOffer(other), false);
   });
 });
 
-describe("withOnlineOffer", () => {
-  it("adds the online price and Partner flag to in-store details that had none", () => {
-    const inStore = {
-      uid: 100040201,
-      name: "Penne Rigate",
-      brand: "Barilla",
-      versioning: "glutenfrei",
-      nutrition: "| Nutrient | per 100g |",
-      isAvailable: false,
-    };
-    const out = withOnlineOffer(inStore, partnerCard);
-    assert.equal(out.name, "Penne Rigate");
-    assert.equal(out.nutrition, "| Nutrient | per 100g |");
-    assert.equal(out.price, "CHF 3.50");
-    assert.equal(out.unitPrice, "CHF 0.88/100g");
-    assert.equal(out.quantity, "400 g");
-    assert.equal(out.partner, true);
-    assert.equal(out.availability, "ONLINE_ONLY");
-    assert.equal("isAvailable" in out, false);
-    assert.equal(out.url, "https://www.migros.ch/de/product/mo/222716");
-    assert.equal("source" in out, false);
+describe("storageOf", () => {
+  it("tells frozen from chilled from room temperature", () => {
+    assert.equal(storageOf(broccoliFrozenCard), "frozen");
+    assert.equal(storageOf(card(1, { hints: [{ type: "FROZEN" }] })), "frozen");
+    assert.equal(storageOf(hackfleischCard), "chilled");
+    assert.equal(storageOf(partnerCard), undefined);
+  });
+});
+
+describe("describeProduct", () => {
+  it("keeps store and online offers apart and flags a different pack", () => {
+    const out = describeProduct(hackfleischStore, hackfleischCard, "both");
+    assert.equal("price" in out, false, "no price at the top level");
+    assert.deepEqual(out.store, { price: "CHF 1.80", unitPrice: "CHF 1.8/100g", quantity: "100 g", isAvailable: true });
+    assert.equal((out.online as any).quantity, "270–330 g");
+    assert.equal((out.online as any).price, "CHF 5.40");
+    assert.match(String(out.packDiffers), /100 g.*270–330 g/);
+    assert.equal(out.storage, "chilled");
+  });
+
+  it("shows only the asked-for channel", () => {
+    assert.equal("online" in describeProduct(hackfleischStore, hackfleischCard, "store"), false);
+    const online = describeProduct(hackfleischStore, hackfleischCard, "online");
+    assert.equal("store" in online, false);
+    assert.equal("packDiffers" in online, false);
+  });
+
+  it("doesn't flag packs that differ only in spacing", () => {
+    const store = { ...hackfleischStore, offer: { ...hackfleischStore.offer, quantity: "500g" } };
+    const online = card(100008488, { price: { advertisedDisplayValue: "1" }, quantity: "500 g" });
+    assert.equal("packDiffers" in describeProduct(store, online, "both"), false);
+  });
+
+  it("says when a product isn't in the online shop or not in stores", () => {
+    const noCard = describeProduct(hackfleischStore, undefined, "both");
+    assert.equal((noCard.online as any).orderable, false);
+    const onlyOnline = describeProduct(undefined, partnerCard, "both");
+    assert.match(String((onlyOnline.store as any).note), /don't sell/);
+    assert.equal((onlyOnline.online as any).price, "CHF 3.50");
+    assert.deepEqual(onlyOnline.categories, ["Pasta, Würzmittel & Konserven", "Teigwaren"]);
+    assert.match(String(onlyOnline.source), /Migros Online/);
   });
 });

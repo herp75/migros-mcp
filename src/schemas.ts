@@ -22,9 +22,20 @@ const listId = () => z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 // Anonymous: products, stores, promotions
 // ---------------------------------------------------------------------------
 
+/**
+ * Stores and the online shop (home delivery) sell many products in different
+ * packs and at different prices, and some products in only one of them.
+ */
+const channel = () =>
+  z
+    .enum(["store", "online", "both"])
+    .optional()
+    .describe('Which shop: "store" (Migros stores), "online" (Migros Online home delivery) or "both". Default: both.');
+
 export const SearchProductsSchema = z.object({
   query: query().describe("Search query for Migros products"),
   language: language().optional().default("de").describe("Language for results (de, fr, it, en). Default: de"),
+  channel: channel(),
 });
 
 export const GetProductDetailsSchema = z.object({
@@ -33,7 +44,10 @@ export const GetProductDetailsSchema = z.object({
     .min(1)
     .max(MAX_IDS)
     .describe("Array of product IDs (UIDs) to get details for. Get these from search_products first."),
+  channel: channel(),
 });
+
+export type Channel = "store" | "online" | "both";
 
 export const SearchStoresSchema = z.object({
   query: query().describe("Search query for Migros stores (city name, zip code, etc.)"),
