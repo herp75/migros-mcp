@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+**Breaking:** `get_product_details` no longer has `price`, `unitPrice`, `promoPrice`, `quantity` or `isAvailable` at the top level. They are in `store` and `online`; see Changed.
+
+**Not yet checked against a real order:** the `get_orders` status filter and `compare_list_with_order` are unit-tested, and the order fields they read (`deliveryState`, the order lines' `productId`) come from the website's own code, but the test account has no orders to try them on. If either gives an odd result, please open an issue.
+
 ### Added
 
 - **Frozen and chilled products are marked**: `storage: "frozen"` or `"chilled"` in `get_product_details`, from the online shop's delivery picto. A frozen 500 g broccoli was proposed as fresh broccoli before.

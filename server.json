@@ -6,11 +6,11 @@
     "url": "https://github.com/herp75/migros-mcp",
     "source": "github"
   },
-  "version": "0.6.2",
+  "version": "0.7.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/herp75/migros-mcp:0.6.2",
+      "identifier": "ghcr.io/herp75/migros-mcp:0.7.0",
       "transport": {
         "type": "stdio"
       },
