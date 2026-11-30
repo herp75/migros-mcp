@@ -106,9 +106,26 @@ export function findError(html: unknown): string | null {
   // An answer that isn't a page (JSON, empty) has no error text to show.
   if (typeof html !== "string") return null;
   // The Migros login form renders errors in a div with class "info-message-error".
-  const m = html.match(/info-message-error[^>]*>[\s\S]*?<div[^>]*>([\s\S]{0,200})</);
-  if (!m) return null;
-  return plainText(m[1]).replace(/\s+/g, " ").trim();
+  // Take the whole box, not just the text up to the first tag: the message can
+  // start with a nested element (an icon, a <span>), which left an empty reason.
+  const start = html.search(/info-message-error[^>]*>/);
+  if (start < 0) return null;
+  const box = html
+    .slice(start)
+    .replace(/^info-message-error[^>]*>/, "")
+    .slice(0, 2000);
+  const end = box.search(/<\/div>\s*<\/div>/);
+  const text = plainText(end >= 0 ? box.slice(0, end) : box)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  return text || null;
+}
+
+/** Why a login step failed: Migros's error text if the page has one, and always the HTTP status. */
+export function failureReason(r: { data: unknown; status: number }): string {
+  const text = findError(r.data);
+  return text ? `${text} (status ${r.status})` : `status ${r.status}`;
 }
 
 /** The password only ever goes to the login host itself. */
@@ -170,7 +187,7 @@ export async function fullLogin(session: Session, creds: Credentials): Promise<s
   });
   let nextUrl = locationOf(r, LOGIN);
   if (!nextUrl) {
-    throw new Error(`email step failed: ${findError(r.data) ?? `status ${r.status}`}`);
+    throw new Error(`email step failed: ${failureReason(r)}`);
   }
 
   // 3. Server may steer to /login/passkey if the account has one. Force password.
@@ -186,7 +203,7 @@ export async function fullLogin(session: Session, creds: Credentials): Promise<s
   r = await postForm(passwordUrl, session, { _csrf: csrf, password: creds.password });
   nextUrl = locationOf(r, LOGIN);
   if (!nextUrl) {
-    throw new Error(`password step failed: ${findError(r.data) ?? `status ${r.status}`}`);
+    throw new Error(`password step failed: ${failureReason(r)}`);
   }
 
   // 6. Server may steer to /login/passkey for the second factor too. Force authenticator.
@@ -206,7 +223,7 @@ export async function fullLogin(session: Session, creds: Credentials): Promise<s
     r = await postForm(otpUrl, session, { _csrf: csrf, code });
     nextUrl = locationOf(r, LOGIN);
     if (!nextUrl) {
-      const why = findError(r.data) ?? `status ${r.status}`;
+      const why = failureReason(r);
       if (creds.totpCode) {
         // A code typed in or read from a password manager may simply have
         // expired: ask for a new one, and keep the real reason in the message.
