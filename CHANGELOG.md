@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 
 - `docker stop` and `podman stop` waited 10 s and then killed the container: in a container the server is PID 1, which Linux gives no default action for SIGTERM. The server now exits at once on SIGTERM and SIGINT (exit code 0).
+- **`get_orders` ignored its status filter**: Migros ignores the `status` query parameter, so a PENDING query also returned delivered and rejected orders. The server now filters by each order's `deliveryState`, the way the website does: PENDING is placed, being packed or on the way; CANCELLED includes rejected orders. Orders left out on a page are counted in `filteredOut`.
 
 ## [0.6.2] - 2026-11-30
 

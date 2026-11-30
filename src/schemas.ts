@@ -138,7 +138,9 @@ export const GetOrdersSchema = z.object({
   status: z
     .enum(["PENDING", "DELIVERED", "CANCELLED", "ALL"])
     .optional()
-    .describe("Filter by order status. Default: ALL."),
+    .describe(
+      "Filter by deliveryState: PENDING (placed, being packed or on the way), DELIVERED, CANCELLED (also rejected), or ALL. Default: ALL."
+    ),
   page: z.number().int().min(0).max(1_000).optional().describe("0-based page number. Default: 0."),
 });
 
