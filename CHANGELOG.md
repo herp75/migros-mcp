@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+
+- `docker stop` and `podman stop` waited 10 s and then killed the container: in a container the server is PID 1, which Linux gives no default action for SIGTERM. The server now exits at once on SIGTERM and SIGINT (exit code 0).
+
 ## [0.6.2] - 2026-11-30
 
 ### Changed
