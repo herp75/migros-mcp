@@ -16,7 +16,7 @@ import {
   searchOnline,
   type Post,
 } from "../src/online.js";
-import { describeProduct, onlineOffer, storageOf } from "../src/tools.js";
+import { checkedUnitPrice, describeProduct, onlineOffer, packAmount, storageOf } from "../src/tools.js";
 
 /** A fake transport that records each call and answers with `reply`. */
 function fakePost(reply: { status: number; data: unknown }) {
@@ -311,5 +311,46 @@ describe("describeProduct", () => {
     assert.equal((onlyOnline.online as any).price, "CHF 3.50");
     assert.deepEqual(onlyOnline.categories, ["Pasta, Würzmittel & Konserven", "Teigwaren"]);
     assert.match(String(onlyOnline.source), /Migros Online/);
+  });
+});
+
+describe("unit price check", () => {
+  it("reads packs in g and ml, with a count", () => {
+    assert.deepEqual(packAmount("1.75l"), { amount: 1750, base: "ml" });
+    assert.deepEqual(packAmount("4 × 400 g"), { amount: 1600, base: "g" });
+    assert.deepEqual(packAmount("1kg"), { amount: 1000, base: "g" });
+    assert.equal(packAmount("270–330 g"), undefined);
+    assert.equal(packAmount("1 Stück"), undefined);
+  });
+
+  it("recomputes a unit price that is far off (100150171: 1.75 l, CHF 3.25)", () => {
+    const r = checkedUnitPrice(3.25, "1.75l", { value: 185.71, unit: "100ml" });
+    assert.equal(r.value, 0.19);
+    assert.match(String(r.note), /185.71.*recomputed/);
+  });
+
+  it("keeps a plausible one, rounding included", () => {
+    assert.deepEqual(checkedUnitPrice(2, "500g", { value: 0.41, unit: "100g" }), { value: 0.41 });
+    assert.deepEqual(checkedUnitPrice(1.5, "1kg", { value: 0.15, unit: "100g" }), { value: 0.15 });
+    assert.deepEqual(checkedUnitPrice(1.5, "400g", { value: 0.38, unit: "100g" }), { value: 0.38 });
+  });
+
+  it("leaves what it can't compare alone", () => {
+    assert.deepEqual(checkedUnitPrice(5.4, "270–330 g", { value: 99, unit: "100g" }), { value: 99 });
+    assert.deepEqual(checkedUnitPrice(3, "500 g", { value: 99, unit: "100ml" }), { value: 99 });
+  });
+
+  it("shows the recomputed price and the note in the store offer", () => {
+    const milk = {
+      uid: 100150171,
+      name: "Milchdrink",
+      offer: {
+        price: { advertisedDisplayValue: "3.25", advertisedValue: 3.25, unitPrice: { unit: "100ml", value: 185.71 } },
+        quantity: "1.75l",
+      },
+    };
+    const out = describeProduct(milk, undefined, "store");
+    assert.equal((out.store as any).unitPrice, "CHF 0.19/100ml");
+    assert.match(String((out.store as any).unitPriceNote), /recomputed/);
   });
 });

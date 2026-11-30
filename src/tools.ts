@@ -150,6 +150,47 @@ function formatProduct(product: Record<string, unknown>): Record<string, unknown
   return formatted;
 }
 
+const BASE_UNITS: Record<string, [number, "g" | "ml"]> = {
+  g: [1, "g"],
+  kg: [1000, "g"],
+  ml: [1, "ml"],
+  cl: [10, "ml"],
+  dl: [100, "ml"],
+  l: [1000, "ml"],
+};
+
+/** "1.75l" → 1750 ml, "4 × 400 g" → 1600 g; ranges and pieces → undefined. */
+export function packAmount(quantity: unknown): { amount: number; base: "g" | "ml" } | undefined {
+  if (typeof quantity !== "string") return undefined;
+  const m = /^\s*(?:(\d+)\s*[×x]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|dl|l)\s*$/i.exec(quantity);
+  if (!m) return undefined;
+  const [factor, base] = BASE_UNITS[m[3].toLowerCase()];
+  return { amount: Number(m[1] ?? 1) * Number(m[2].replace(",", ".")) * factor, base };
+}
+
+/**
+ * Migros sometimes reports a unit price that can't be right, e.g. CHF
+ * 185.71/100ml for 1.75 l at CHF 3.25 (the pack read as 1.75 ml). When the
+ * price and pack give a unit price more than 2× off, use that one instead.
+ */
+export function checkedUnitPrice(
+  price: number,
+  quantity: unknown,
+  unitPrice: { value: number; unit: string }
+): { value: number; note?: string } {
+  const pack = packAmount(quantity);
+  const per = packAmount(/^\d/.test(unitPrice.unit) ? unitPrice.unit : `1${unitPrice.unit}`);
+  if (!pack || !per || pack.base !== per.base || pack.amount <= 0 || price <= 0) return { value: unitPrice.value };
+  const expected = (price * per.amount) / pack.amount;
+  const ratio = unitPrice.value / expected;
+  if (ratio <= 2 && ratio >= 0.5) return { value: unitPrice.value };
+  const value = Math.round(expected * 100) / 100;
+  return {
+    value,
+    note: `Migros reports CHF ${unitPrice.value}/${unitPrice.unit}, which doesn't fit CHF ${price} for ${String(quantity)}; recomputed.`,
+  };
+}
+
 /** Price, unit price, promotion price and pack from a product's `offer` (store details or an online card). */
 function offerFields(product: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -161,7 +202,13 @@ function offerFields(product: Record<string, unknown>): Record<string, unknown> 
     out.price = `CHF ${offerPrice.advertisedDisplayValue}`;
     const unitPrice = offerPrice.unitPrice as Record<string, unknown> | undefined;
     if (unitPrice && unitPrice.value != null) {
-      out.unitPrice = `CHF ${unitPrice.value}/${unitPrice.unit}`;
+      const price = typeof offerPrice.advertisedValue === "number" ? offerPrice.advertisedValue : NaN;
+      const checked: { value: unknown; note?: string } =
+        typeof unitPrice.value === "number" && typeof unitPrice.unit === "string" && Number.isFinite(price)
+          ? checkedUnitPrice(price, offer?.quantity, { value: unitPrice.value, unit: unitPrice.unit })
+          : { value: unitPrice.value };
+      out.unitPrice = `CHF ${checked.value}/${unitPrice.unit}`;
+      if (checked.note) out.unitPriceNote = checked.note;
     }
   }
   const promoPrice = offer?.promotionPrice as Record<string, unknown> | undefined;
