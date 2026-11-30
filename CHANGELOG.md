@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+
+- The container image runs on Node 26, the current LTS, instead of Node 24. CI now also tests on Node 26, and the weekly and live checks run on it, so they test the version the image ships. Node 22 and newer still work when run from source.
+
 ### Fixed
 
 - The login, security and session tests failed on macOS from the second test on: their cleanup replaced `process.env` with a plain copy, and `os.homedir()` on macOS reads the real environment, so the safety check refused to touch a session file outside the temp dir. The cleanup now restores the environment in place, and the session tests remove their temp dirs. Found by the upstream maintainer in lewpgs/migros-mcp#19.
