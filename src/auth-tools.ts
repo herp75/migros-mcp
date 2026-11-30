@@ -14,6 +14,7 @@ export {
   getCheckoutLink,
 } from "./auth-tools/cart.js";
 export { getOrders, getOrderDetails } from "./auth-tools/orders.js";
+export { compareListWithOrderTool } from "./auth-tools/compare.js";
 export {
   getCumulusStatus,
   getInStoreReceipts,

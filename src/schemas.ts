@@ -164,6 +164,15 @@ export const GetOrderDetailsSchema = z.object({
     .describe("Order id (numeric). Get from get_orders."),
 });
 
+export const CompareListWithOrderSchema = z.object({
+  orderId: z
+    .union([id("orderId"), z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)])
+    .describe("Order id (numeric). Get from get_orders."),
+  shoppingListId: listId()
+    .optional()
+    .describe("The shopping list the order was made from. Default: the first list (see get_shopping_lists)."),
+});
+
 // ---------------------------------------------------------------------------
 // Authenticated: Cumulus / in-store
 // ---------------------------------------------------------------------------

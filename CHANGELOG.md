@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 
 - **Frozen and chilled products are marked**: `storage: "frozen"` or `"chilled"` in `get_product_details`, from the online shop's delivery picto. A frozen 500 g broccoli was proposed as fresh broccoli before.
+- **`compare_list_with_order`** (read only): compares a shopping list with an order made from it and reports items missing from the order, quantity differences, items delivered short, and order lines not on the list (substitutes or gifts). Migros drops an item that becomes unavailable between checkout and payment without a warning; this was found only by comparing by hand.
+- **`get_checkout_link` warns about unavailable items**: list items whose availability isn't `AVAILABLE` are listed in `notAvailable`, with a warning that Migros will leave them out of the order.
 
 ### Changed
 

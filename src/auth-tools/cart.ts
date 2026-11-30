@@ -228,6 +228,11 @@ export async function getCheckoutLink(
   }
   const total = data.totals?.onlineTotal?.estimatedTotal;
   const minOk = data.totals?.onlineTotal?.minimumOrderValueReached ?? true;
+  // Migros drops an item that isn't available at payment without a warning,
+  // so name the ones that already aren't.
+  const notAvailable = items
+    .filter((i) => typeof i.ecomProductAvailability === "string" && i.ecomProductAvailability !== "AVAILABLE")
+    .map((i) => ({ productId: i.id, availability: i.ecomProductAvailability }));
   const freeDelivery = data.totals?.onlineTotal?.freeDelivery;
   return JSON.stringify(
     {
@@ -238,6 +243,12 @@ export async function getCheckoutLink(
       onlineTotal: total,
       freeDelivery,
       minimumOrderValueReached: minOk,
+      ...(notAvailable.length
+        ? {
+            notAvailable,
+            availabilityWarning: `${notAvailable.length} item(s) on this list can't be delivered right now and will be left out of the order without a warning. Replace or remove them first (get_product_details with channel "online" shows why), and after ordering, compare_list_with_order shows what was left out.`,
+          }
+        : {}),
       checkoutUrl: "https://www.migros.ch/en?context=ecommerce",
       message: minOk
         ? `Open the checkout URL in your browser to confirm address, delivery slot, and payment, then click "Place order".`
