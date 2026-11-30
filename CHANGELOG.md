@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`compare_list_with_order` matched on the wrong id**: shopping lists use the product uid, which order lines carry as `uniqueId`; `productId` there is the Migros Online id. Every list item showed as missing and every order line as not on the list. It now matches by `uniqueId` and reports uids, with the online id as `onlineProductId`.
+- `compare_list_with_order` added up nothing: a product on two order lines (2 × 1) showed twice and as a quantity difference against a list quantity of 2. Lines of the same product are now added up first.
+- `compare_list_with_order` reported every line as delivered short before the order was packed. Delivered quantities now count only once the order is picked, fulfilled or delivered; before that the answer says they aren't known yet.
+
+### Changed
+
+- `compare_list_with_order` no longer guesses the list: with several lists it asks for `shoppingListId`. When list and order share no products, it warns that this is probably not the list the order was made from. Missing items come with their names.
+
 ## [0.7.0] - 2026-11-30
 
 **Breaking:** `get_product_details` no longer has `price`, `unitPrice`, `promoPrice`, `quantity` or `isAvailable` at the top level. They are in `store` and `online`; see Changed.
