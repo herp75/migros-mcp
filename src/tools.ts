@@ -281,7 +281,9 @@ export function onlineOffer(card: Record<string, unknown>): Record<string, unkno
   } else {
     out.orderable = true;
   }
-  if (typeof availability === "string") out.availability = availability;
+  // Where Migros sells it (ONLINE_ONLY, ONLINE_AND_INSTORE, INSTORE_ONLY). Not "availability":
+  // in the basket tools that word is the stock status (AVAILABLE, INSUFFICIENT_STOCK, …).
+  if (typeof availability === "string") out.salesChannel = availability;
   Object.assign(out, fields);
 
   if (offer?.isVariableWeight === true) {

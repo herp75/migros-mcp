@@ -254,7 +254,8 @@ describe("onlineOffer", () => {
     const thymian = onlineOffer(thymianCard);
     assert.equal(thymian.orderable, false);
     assert.match(String(thymian.reason), /stores only/);
-    assert.equal(thymian.availability, "INSTORE_ONLY");
+    assert.equal(thymian.salesChannel, "INSTORE_ONLY");
+    assert.equal("availability" in thymian, false);
     const broccoli = onlineOffer(broccoliUnavailableCard);
     assert.equal(broccoli.orderable, false);
     assert.match(String(broccoli.reason), /no offer/);
@@ -263,7 +264,7 @@ describe("onlineOffer", () => {
   it("marks a partner product", () => {
     const out = onlineOffer(partnerCard);
     assert.equal(out.partner, true);
-    assert.equal(out.availability, "ONLINE_ONLY");
+    assert.equal(out.salesChannel, "ONLINE_ONLY");
     assert.equal(out.orderable, true);
     const other = { ...partnerCard, offer: { ...partnerCard.offer, badges: [{ type: "PROMOTION" }] } };
     assert.equal("partner" in onlineOffer(other), false);
