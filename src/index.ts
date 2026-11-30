@@ -21,6 +21,7 @@ import {
   RemoveFromBasketSchema,
   GetOrdersSchema,
   GetOrderDetailsSchema,
+  CompareListWithOrderSchema,
   GetInStoreReceiptsSchema,
   GetReceiptDetailsSchema,
   CreateShoppingListSchema,
@@ -51,6 +52,7 @@ import {
   getAddresses,
   getOrders,
   getOrderDetails,
+  compareListWithOrderTool,
   getCheckoutLink,
   getCumulusStatus,
   getInStoreReceipts,
@@ -320,6 +322,16 @@ register(
   GetOrderDetailsSchema.shape,
   READ_ONLY,
   (args) => getOrderDetails(args)
+);
+
+register(
+  server,
+  "compare_list_with_order",
+  "Compare list with order",
+  "Compare a shopping list with an online order made from it: items missing from the order (Migros can drop an item that became unavailable between checkout and payment, without a warning), quantity differences, items delivered short, and order lines not on the list (substitutes or gifts). Read only. Use after placing an order, or after delivery. Requires authentication.",
+  CompareListWithOrderSchema.shape,
+  READ_ONLY,
+  (args) => compareListWithOrderTool(args)
 );
 
 register(

@@ -107,6 +107,10 @@
     "readOnlyHint": true,
     "openWorldHint": true
   },
+  "compare_list_with_order": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+  },
   "get_checkout_link": {
     "readOnlyHint": true,
     "openWorldHint": true
