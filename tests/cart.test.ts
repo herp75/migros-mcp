@@ -108,6 +108,22 @@ describe("get_checkout_link", () => {
     assert.equal(out.listName, "Einkauf");
     assert.match(out.checkoutUrl, /^https:\/\/www\.migros\.ch\//);
     assert.match(out.listHint, /doesn't pick a list/);
+    assert.match(out.listHint, /"Einkauf"/);
+  });
+
+  it("links in the profile's language, or the one asked for", async () => {
+    const withProfile = (languageCode: unknown) => {
+      const f = fake();
+      const request = (async (method: string, path: string, body?: unknown) =>
+        path.endsWith("/customers/profile") ? { languageCode } : (f.request as any)(method, path, body)) as never;
+      return request;
+    };
+    const fr = JSON.parse(await getCheckoutLink({ shoppingListId: 11 }, withProfile("FR")));
+    assert.equal(fr.checkoutUrl, "https://www.migros.ch/fr?context=ecommerce");
+    const asked = JSON.parse(await getCheckoutLink({ shoppingListId: 11, language: "it" }, withProfile("FR")));
+    assert.equal(asked.checkoutUrl, "https://www.migros.ch/it?context=ecommerce");
+    const odd = JSON.parse(await getCheckoutLink({ shoppingListId: 11 }, withProfile("XX")));
+    assert.equal(odd.checkoutUrl, "https://www.migros.ch/de?context=ecommerce");
   });
 
   it("says so when the basket is empty", async () => {

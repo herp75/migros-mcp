@@ -290,8 +290,31 @@ export async function addItemsToBasket(
  * real browser (Datatrans 3DS / saved-card prompt), so we hand off rather than
  * try to automate the money step. Includes a basket summary for the LLM.
  */
+const SITE_LANGUAGES = new Set(["de", "fr", "it", "en"]);
+
+/**
+ * The language for the checkout link: the one asked for, else the profile's
+ * (languageCode, e.g. "DE"), else German. migros.ch has de, fr, it and en.
+ */
+async function checkoutLanguage(asked: string | undefined, request: Request): Promise<string> {
+  const pick = (v: unknown) => {
+    const code = typeof v === "string" ? v.slice(0, 2).toLowerCase() : "";
+    return SITE_LANGUAGES.has(code) ? code : undefined;
+  };
+  const fromArgs = pick(asked);
+  if (fromArgs) return fromArgs;
+  try {
+    const profile = (await request("GET", "/retentionapi/public/web/v1/customers/profile")) as {
+      languageCode?: unknown;
+    } | null;
+    return pick(profile?.languageCode) ?? "de";
+  } catch {
+    return "de";
+  }
+}
+
 export async function getCheckoutLink(
-  args: { shoppingListId?: number } = {},
+  args: { shoppingListId?: number; language?: string } = {},
   request: Request = migros
 ): Promise<string> {
   const shoppingListId = await resolveShoppingListId(args.shoppingListId, request);
@@ -330,13 +353,13 @@ export async function getCheckoutLink(
             availabilityWarning: `${notAvailable.length} item(s) on this list can't be delivered right now and will be left out of the order without a warning. Replace or remove them first (get_product_details with channel "online" shows why), and after ordering, compare_list_with_order shows what was left out.`,
           }
         : {}),
-      checkoutUrl: "https://www.migros.ch/en?context=ecommerce",
+      checkoutUrl: `https://www.migros.ch/${await checkoutLanguage(args.language, request)}?context=ecommerce`,
       message: minOk
         ? `Open the checkout URL in your browser to confirm address, delivery slot, and payment, then click "Place order".`
         : `Basket below minimum online order value. Add more items, then re-run get_checkout_link.`,
-      // The URL is the same for every list.
-      listHint:
-        "The link doesn't pick a list. If the user has several, they check on migros.ch that this list is the one shown at checkout.",
+      // migros.ch has no link that selects a list (its routes have none, checked
+      // 30.11.2026), so the user picks it: name it plainly.
+      listHint: `The link doesn't pick a list (migros.ch has no such link). Tell the user to open the shopping list "${data.name ?? shoppingListId}" on migros.ch and check out from there.`,
     },
     null,
     2
