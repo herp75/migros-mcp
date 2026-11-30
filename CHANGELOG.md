@@ -4,9 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-11-30
+
 ### Changed
 
 - The container image runs on Node 26, the current LTS, instead of Node 24. CI now also tests on Node 26, and the weekly and live checks run on it, so they test the version the image ships. Node 22 and newer still work when run from source.
+- axios 1.21.1 (from 1.21.0): request durations use a monotonic clock. Updated dev tools (ESLint, Prettier, typescript-eslint).
 
 ### Fixed
 
