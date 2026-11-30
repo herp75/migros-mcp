@@ -273,10 +273,12 @@ try {
       await step("add_to_basket", async () => {
         check(productId, "skipped: no product");
         const out = await call("add_to_basket", { productId, quantity: 1, shoppingListId: listId });
-        const item = out.items.find((i) => String(i.productId) === productId);
-        check(item, "product is not in the basket afterwards (id formats differ?)");
+        const item = out.changed.find((i) => String(i.productId) === productId);
+        check(item && item.inList !== false, "product is not in the basket afterwards (id formats differ?)");
         check(item.quantity === 1, `quantity is ${item.quantity}, not 1`);
-        return "quantity 1";
+        const full = await call("get_basket", { shoppingListId: listId });
+        check(out.itemCount === full.items.length, `itemCount ${out.itemCount}, basket has ${full.items.length}`);
+        return `quantity 1, ${item.availability ?? "no availability"}`;
       });
 
       await step("get_checkout_link with an item", async () => {
@@ -290,14 +292,23 @@ try {
       await step("update_basket_quantity", async () => {
         check(productId, "skipped: no product");
         const out = await call("update_basket_quantity", { productId, quantity: 2, shoppingListId: listId });
-        const item = out.items.find((i) => String(i.productId) === productId);
+        const item = out.changed.find((i) => String(i.productId) === productId);
         check(item && item.quantity === 2, `quantity is ${item?.quantity}, not 2`);
         return "quantity 2";
       });
 
+      await step("add_items_to_basket", async () => {
+        check(productId, "skipped: no product");
+        const out = await call("add_items_to_basket", { items: [{ productId, quantity: 3 }], shoppingListId: listId });
+        const item = out.changed.find((i) => String(i.productId) === productId);
+        check(item && item.quantity === 3, `quantity is ${item?.quantity}, not 3`);
+        return "quantity 3";
+      });
+
       await step("remove_from_basket", async () => {
         check(productId, "skipped: no product");
-        const out = await call("remove_from_basket", { productId, shoppingListId: listId });
+        await call("remove_from_basket", { productId, shoppingListId: listId });
+        const out = await call("get_basket", { shoppingListId: listId });
         check(!out.items.some((i) => String(i.productId) === productId), "product is still in the basket");
         return "removed";
       });
@@ -308,7 +319,7 @@ try {
         let after = await call("get_basket", { shoppingListId: listId });
         if (productId && !before.items.some((i) => String(i.productId) === productId)) {
           if (after.items.some((i) => String(i.productId) === productId)) {
-            after = await call("remove_from_basket", { productId, shoppingListId: listId });
+            after = await call("remove_from_basket", { productId, shoppingListId: listId, verbose: true });
           }
         }
         check(

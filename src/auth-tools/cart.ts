@@ -145,22 +145,79 @@ export async function getBasket(args: { shoppingListId?: number } = {}, request:
 }
 
 /**
- * Set an item's quantity in the basket. The Migros endpoint is upsert-with-
- * target-quantity semantics: quantity=0 removes, quantity=N replaces (not
- * increments). Used by add/update/remove tools below.
+ * The answer to a basket change: the changed items with their quantity and
+ * availability, the item count and the totals. The full list only with
+ * `verbose`: on a 40-item list it made every change cost the whole list.
  */
-async function setItemQuantity(
-  productId: string,
-  quantity: number,
+export function formatChange(data: BasketResponse, productIds: string[], verbose = false): string {
+  if (verbose) return formatBasket(data);
+  const items = (data.categories ?? []).flatMap((c) => c.items ?? []);
+  const byId = new Map(items.map((i) => [String(i.id), i]));
+  const changed = productIds.map((id) => {
+    const item = byId.get(id);
+    if (!item) return { productId: id, quantity: 0, inList: false };
+    return {
+      productId: id,
+      quantity: item.quantity,
+      ...(item.ecomProductAvailability ? { availability: item.ecomProductAvailability } : {}),
+    };
+  });
+  const notAvailable = changed.filter(
+    (c) => "availability" in c && c.availability !== undefined && c.availability !== "AVAILABLE"
+  );
+  return JSON.stringify(
+    {
+      shoppingListId: data.shoppingListId,
+      name: data.name,
+      itemCount: items.length,
+      totals: {
+        instore: data.totals?.instoreTotal,
+        online: data.totals?.onlineTotal?.estimatedTotal,
+        freeDelivery: data.totals?.onlineTotal?.freeDelivery,
+        minimumOrderValueReached: data.totals?.onlineTotal?.minimumOrderValueReached,
+      },
+      changed,
+      hint:
+        (notAvailable.length
+          ? `${notAvailable.length} changed item(s) can't be delivered as they are (availability other than AVAILABLE); get_product_details with channel "online" shows why. `
+          : "") + "get_basket (or verbose: true) shows the whole list.",
+    },
+    null,
+    2
+  );
+}
+
+/**
+ * Set items' quantities in the basket in one request. The Migros endpoint is
+ * upsert-with-target-quantity semantics: quantity=0 removes, quantity=N
+ * replaces (not increments). Used by the add/update/remove tools below.
+ */
+async function setItemQuantities(
+  items: Array<{ productId: string; quantity: number }>,
   shoppingListId: number | undefined,
-  request: Request
+  request: Request,
+  verbose = false
 ): Promise<string> {
   const listId = await resolveShoppingListId(shoppingListId, request);
   const data = (await request("PUT", "/shopping-list/public/v3/items", {
     shoppingListId: listId,
-    items: [{ id: productId, quantity, type: "PRODUCT" }],
+    items: items.map((i) => ({ id: i.productId, quantity: i.quantity, type: "PRODUCT" })),
   })) as BasketResponse;
-  return formatBasket(data);
+  return formatChange(
+    data,
+    items.map((i) => i.productId),
+    verbose
+  );
+}
+
+function setItemQuantity(
+  productId: string,
+  quantity: number,
+  shoppingListId: number | undefined,
+  request: Request,
+  verbose = false
+): Promise<string> {
+  return setItemQuantities([{ productId, quantity }], shoppingListId, request, verbose);
 }
 
 /**
@@ -174,12 +231,13 @@ export async function addToBasket(
     productId: string;
     quantity?: number;
     shoppingListId?: number;
+    verbose?: boolean;
   },
   request: Request = migros
 ): Promise<string> {
   const qty = args.quantity ?? 1;
   if (qty < 1) throw new Error("quantity must be >= 1 for add_to_basket; use remove_from_basket to delete");
-  return setItemQuantity(args.productId, qty, args.shoppingListId, request);
+  return setItemQuantity(args.productId, qty, args.shoppingListId, request, args.verbose);
 }
 
 /** Set an item's exact target quantity. */
@@ -188,19 +246,42 @@ export async function updateBasketQuantity(
     productId: string;
     quantity: number;
     shoppingListId?: number;
+    verbose?: boolean;
   },
   request: Request = migros
 ): Promise<string> {
   if (args.quantity < 0) throw new Error("quantity must be >= 0");
-  return setItemQuantity(args.productId, args.quantity, args.shoppingListId, request);
+  return setItemQuantity(args.productId, args.quantity, args.shoppingListId, request, args.verbose);
 }
 
 /** Remove an item entirely (quantity 0). */
 export async function removeFromBasket(
-  args: { productId: string; shoppingListId?: number },
+  args: { productId: string; shoppingListId?: number; verbose?: boolean },
   request: Request = migros
 ): Promise<string> {
-  return setItemQuantity(args.productId, 0, args.shoppingListId, request);
+  return setItemQuantity(args.productId, 0, args.shoppingListId, request, args.verbose);
+}
+
+/**
+ * Set several products' quantities in one request, e.g. to fill a list from
+ * a recipe. Like add_to_basket, each quantity replaces the one in the list.
+ */
+export async function addItemsToBasket(
+  args: { items: Array<{ productId: string; quantity?: number }>; shoppingListId?: number; verbose?: boolean },
+  request: Request = migros
+): Promise<string> {
+  if (!args.items.length) throw new Error("items must not be empty");
+  const seen = new Set<string>();
+  for (const i of args.items) {
+    if (seen.has(i.productId)) throw new Error(`productId ${i.productId} appears twice; give each product once`);
+    seen.add(i.productId);
+  }
+  return setItemQuantities(
+    args.items.map((i) => ({ productId: i.productId, quantity: i.quantity ?? 1 })),
+    args.shoppingListId,
+    request,
+    args.verbose
+  );
 }
 
 /**

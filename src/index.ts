@@ -17,6 +17,7 @@ import {
   GetBasketSchema,
   GetCheckoutLinkSchema,
   AddToBasketSchema,
+  AddItemsToBasketSchema,
   UpdateBasketQuantitySchema,
   RemoveFromBasketSchema,
   GetOrdersSchema,
@@ -47,6 +48,7 @@ import {
   getShoppingLists,
   getBasket,
   addToBasket,
+  addItemsToBasket,
   updateBasketQuantity,
   removeFromBasket,
   getAddresses,
@@ -234,7 +236,7 @@ register(
   server,
   "add_to_basket",
   "Add to basket",
-  "Add a product to the user's basket. If it is already there, its quantity is replaced by the new one, not added to (check get_basket first to add on top). Returns the updated basket. Requires authentication.",
+  "Add a product to the user's basket. If it is already there, its quantity is replaced by the new one, not added to (check get_basket first to add on top). Returns the changed item with its availability, the item count and totals (verbose: true for the whole list). For several products use add_items_to_basket. Requires authentication.",
   AddToBasketSchema.shape,
   DESTRUCTIVE,
   (args) => addToBasket(args)
@@ -242,9 +244,19 @@ register(
 
 register(
   server,
+  "add_items_to_basket",
+  "Add several products to basket",
+  "Add several products to the user's basket in one call, e.g. the ingredients of a recipe. Each quantity replaces the one already in the list. Returns each product's quantity and availability (e.g. AVAILABLE, UNAVAILABLE, INSUFFICIENT_STOCK), the item count and totals. Requires authentication.",
+  AddItemsToBasketSchema.shape,
+  DESTRUCTIVE,
+  (args) => addItemsToBasket(args)
+);
+
+register(
+  server,
   "update_basket_quantity",
   "Set basket quantity",
-  "Set an item's exact quantity in the basket. quantity=0 removes the item. Returns the updated basket. Requires authentication.",
+  "Set an item's exact quantity in the basket. quantity=0 removes the item. Returns the changed item, the item count and totals (verbose: true for the whole list). Requires authentication.",
   UpdateBasketQuantitySchema.shape,
   DESTRUCTIVE,
   (args) => updateBasketQuantity(args)
@@ -254,7 +266,7 @@ register(
   server,
   "remove_from_basket",
   "Remove from basket",
-  "Remove a product from the user's basket. Returns the updated basket. Requires authentication.",
+  "Remove a product from the user's basket. Returns the item count and totals (verbose: true for the whole list). Requires authentication.",
   RemoveFromBasketSchema.shape,
   DESTRUCTIVE,
   (args) => removeFromBasket(args)
